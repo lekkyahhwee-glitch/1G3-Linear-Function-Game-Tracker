@@ -133,6 +133,10 @@
     ⚠️ Not connected yet. Open this file, find <code>const SHEET_URL = '...'</code> near the top of the script, and paste in your deployed Apps Script Web App URL. See <code>setup-instructions.md</code> for the full walkthrough.
   </div>
 
+  <div class="config-banner" id="mismatchBanner" style="display:none;">
+    ⚠️ Entries are arriving, but none have a "Session" value — your Google Sheet's <code>Log</code> tab was likely created before session codes were added, so its header row is out of date. Rename that tab (e.g. to "Log-old") in your Sheet and the script will create a fresh one with the correct columns next time anyone logs an attempt. Your old entries stay safe in the renamed tab.
+  </div>
+
   <div class="section-title">📈 How Our Class Is Doing</div>
   <div class="section-sub">A quick look at how we're doing together — let's celebrate what we've got down, and team up on anything that's still tricky before we move on!</div>
   <div id="consolContainer"></div>
@@ -203,7 +207,7 @@
 
   function currentSessionRows(){
     if(!activeSession) return allRows; // no session started yet — show everything as a fallback
-    return allRows.filter(r => r.Session === activeSession);
+    return allRows.filter(r => String(r.Session || '') === String(activeSession));
   }
 
   async function fetchData(){
@@ -227,10 +231,21 @@
   }
 
   function render(){
+    renderMismatchWarning();
     renderConsolidation();
     renderStudents();
     renderLogSummary();
     document.getElementById('refreshNote').textContent = 'Last updated ' + new Date().toLocaleTimeString();
+  }
+
+  function renderMismatchWarning(){
+    const banner = document.getElementById('mismatchBanner');
+    // If we have real data but every row is missing a Session field, the Sheet's header
+    // row almost certainly predates the Session column — classic sign the "Log" tab was
+    // created before this feature was added, so columns have shifted out of alignment.
+    const hasRows = allRows.length > 0;
+    const noneHaveSession = hasRows && allRows.every(r => r.Session === undefined);
+    banner.style.display = noneHaveSession ? 'block' : 'none';
   }
 
   function renderConsolidation(){

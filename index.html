@@ -64,6 +64,10 @@
     font-family:var(--font-mono); font-size:0.9rem; padding:0.55rem 0.7rem; border-radius:8px; border:1px solid var(--line);
     width:110px; background:var(--panel);
   }
+  .session-join select{
+    font-family:var(--font-mono); font-size:0.85rem; padding:0.5rem 0.6rem; border-radius:8px; border:1px solid var(--line);
+    background:var(--panel); color:var(--ink); max-width:220px;
+  }
   .live-poll-note{ font-family:var(--font-mono); font-size:0.72rem; opacity:0.55; }
 
   /* ---------- Sections ---------- */
@@ -165,6 +169,13 @@
   .flag-item{ display:flex; align-items:center; justify-content:space-between; gap:0.8rem; background:var(--panel-dim); border-radius:10px; padding:0.7rem 0.9rem; font-size:0.86rem; }
   .flag-item .fi-name{ font-weight:700; }
   .flag-item .fi-detail{ font-family:var(--font-mono); font-size:0.78rem; opacity:0.75; }
+  .flag-item .fi-left{ display:flex; align-items:center; gap:0.7rem; flex:1; min-width:0; }
+  .fi-help-btn{
+    font-family:var(--font-display); font-weight:700; font-size:0.76rem; background:var(--green); color:#fff;
+    border:none; border-radius:8px; padding:0.4rem 0.7rem; cursor:pointer; white-space:nowrap; flex-shrink:0;
+  }
+  .fi-help-btn:hover{ opacity:0.85; }
+  .fi-recovered{ font-family:var(--font-mono); font-size:0.72rem; color:var(--green); font-weight:700; }
 
   /* ---------- Manage log ---------- */
   .manage-student{ border:1px solid var(--line); border-radius:10px; margin-bottom:0.6rem; overflow:hidden; }
@@ -231,8 +242,8 @@
   <div class="dash-header">
     <div class="dash-title-row">
       <div>
-        <h1 class="dash-title">📊 Class Tracker — Live Battle Part 1A</h1>
-        <div class="dash-sub">Coordinates, plotting &amp; reading points — live results from the class</div>
+        <h1 class="dash-title">📊 Class Tracker — Chapter 11: Linear Functions and Graphs</h1>
+        <div class="dash-sub" id="dashSub">Live results from the class</div>
       </div>
       <button class="present-toggle teacher-only" id="presentToggle">🖥️ Present to Class</button>
       <button class="present-toggle" id="exitPresentToggle" style="display:none; background:var(--coral); color:#fff;">✕ Exit Present Mode</button>
@@ -243,6 +254,10 @@
       <div class="session-join">
         <input type="text" id="joinSessionInput" placeholder="or enter code" maxlength="6" inputmode="numeric">
         <button class="session-btn" id="joinSessionBtn">Use code</button>
+      </div>
+      <div class="session-join">
+        <span style="font-family:var(--font-mono); font-size:0.76rem; opacity:0.6;">Game:</span>
+        <select id="gameFilterSelect"><option value="">— no data yet —</option></select>
       </div>
       <span class="live-poll-note" id="pollStatus">Polling every 5s…</span>
     </div>
@@ -287,7 +302,7 @@
   <!-- NEEDS SUPPORT -->
   <div class="section teacher-only">
     <h2 class="section-title">🤝 Students Who May Need Support</h2>
-    <div class="section-note">Overall correct % under 60%, worst first, with their single weakest skill</div>
+    <div class="section-note">Anyone who drops under 60% correct gets added here and stays — even if they improve — until you mark them helped</div>
     <div class="card" id="supportCard"><div class="empty-state">No one flagged yet.</div></div>
   </div>
 
@@ -326,10 +341,18 @@
 </div>
 
 <script>
-  // Paste your deployed Apps Script Web App URL here — see setup-instructions.md
   const BACKEND_URL = 'https://script.google.com/macros/s/AKfycbwOTnxDgZMP840v1oe101j0wuJj42qXyEVm7p2l-7xvjCR3MEoyjMPOEa3x9MuRwExK7w/exec';
 
   const SESSION_STORAGE_KEY = 'liveBattlePart1A_dashboard_session';
+
+  // Last-resort readable label for a skill key that has no entry in skillMeta below —
+  // e.g. "wordToEquation" -> "Word To Equation" — so the dashboard never shows a raw
+  // lowercase code like "stmteq" to a teacher or on the Present Mode screen.
+  function friendlySkillName(key){
+    if(!key) return 'Other';
+    const spaced = String(key).replace(/[_-]+/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2');
+    return spaced.replace(/\b\w/g, c => c.toUpperCase());
+  }
 
   const skillMeta = {
     'cart': { title: 'Coordinates &amp; Quadrants', badge: '(x, y)', steps: [
@@ -360,6 +383,27 @@
       'Points from the same linear relation always form a straight line — a kink means a plotting mistake.'
     ], workedPrompt: 'Do the points (−2, −4), (0, 0), (1, 2) line up into a straight line?', workedSteps: [
       'Plot each point.', 'From (−2,−4) to (0,0): x up 2, y up 4.', 'From (0,0) to (1,2): x up 1, y up 2.', 'Same rate both times → yes, straight line.'
+    ]},
+    'func': { title: 'The Concept of a Function', badge: 'f(x)', steps: [
+      'One input must always give exactly one output.',
+      'A vertical line on a graph fails this test — one x-value crosses it more than once.',
+      'A constant relation (like y = 7) is still a function — every x gives the same one output.'
+    ], workedPrompt: 'For f(x) = 3x + 1, find f(2).', workedSteps: [
+      'f(2) = 3(2) + 1', 'f(2) = 6 + 1', 'f(2) = 7'
+    ]},
+    'stmteq': { title: 'Words &rarr; Equation', badge: 'y = mx + c', steps: [
+      'Build the multiple of x first (e.g. "five times x" → 5x).',
+      'Then apply the add/subtract on top of that whole thing.',
+      '"Less than" and "more than" attach to the multiple of x, not to x on its own.'
+    ], workedPrompt: 'Express as an equation: "y is 3 less than five times x".', workedSteps: [
+      '"Five times x" → 5x', '"3 less than" that → subtract 3', 'y = 5x − 3'
+    ]},
+    'linear': { title: 'The Equation of a Line (y = mx + c)', badge: 'y = mx + c', steps: [
+      'm is the gradient, c is the y-intercept.',
+      'If the equation isn\'t already in y = mx + c form, rearrange it first.',
+      'Never read m and c straight off an equation that\'s still tangled up.'
+    ], workedPrompt: 'Rearrange 2y = 6x + 8 into y = mx + c form. What are m and c?', workedSteps: [
+      '2y = 6x + 8', 'Divide every term by 2:', 'y = 3x + 4', 'm = 3, c = 4'
     ]}
   };
 
@@ -458,9 +502,47 @@
 
   let allRows = [];
   let activeSession = localStorage.getItem(SESSION_STORAGE_KEY) || '';
+  let selectedGame = '';
   let sortState = { col: 'score', dir: 'desc' };
   let expandedStudents = new Set();
   let expandedManage = new Set();
+
+  // ---------- Persistent "needs support" flag/dismiss tracking (per session + game) ----------
+  // A student flagged once stays on the list — even if their live stats later improve — until the
+  // teacher explicitly marks them helped. This is deliberate: the point is a checklist of who to go
+  // see, not a live-recalculated snapshot that can silently drop someone the moment they retry a question.
+  const FLAG_STORAGE_KEY = 'liveBattle_dashboard_flags_v1';
+  function loadFlagStore(){
+    try{ return JSON.parse(localStorage.getItem(FLAG_STORAGE_KEY) || '{}'); }catch(e){ return {}; }
+  }
+  function saveFlagStore(store){
+    try{ localStorage.setItem(FLAG_STORAGE_KEY, JSON.stringify(store)); }catch(e){ /* ignore */ }
+  }
+  function flagKey(){ return (activeSession || 'none') + '|' + (selectedGame || 'none'); }
+  function getFlagEntry(){
+    const store = loadFlagStore();
+    const key = flagKey();
+    if(!store[key]) store[key] = { flagged: [], dismissed: [] };
+    return { store, key, entry: store[key] };
+  }
+  function markFlagged(name){
+    const { store, key, entry } = getFlagEntry();
+    if(!entry.flagged.includes(name)) entry.flagged.push(name);
+    store[key] = entry;
+    saveFlagStore(store);
+  }
+  function markDismissed(name){
+    const { store, key, entry } = getFlagEntry();
+    if(!entry.dismissed.includes(name)) entry.dismissed.push(name);
+    store[key] = entry;
+    saveFlagStore(store);
+  }
+  function clearFlagsForSession(session){
+    const store = loadFlagStore();
+    const prefix = (session || 'none') + '|';
+    Object.keys(store).forEach(k => { if(k.startsWith(prefix)) delete store[k]; });
+    saveFlagStore(store);
+  }
 
   function updateSessionDisplay(){
     const el = document.getElementById('sessionCodeDisplay');
@@ -518,6 +600,7 @@
       const data = await res.json();
       if(data.ok){
         allRows = data.rows || [];
+        updateGameFilterOptions();
         document.getElementById('pollStatus').textContent = 'Last updated ' + new Date().toLocaleTimeString();
         render();
       }
@@ -525,6 +608,37 @@
       document.getElementById('pollStatus').textContent = 'Could not reach backend — will retry.';
     }
   }
+
+  // ---------- Game filter (multiple games can share this one backend) ----------
+  function updateGameFilterOptions(){
+    const games = Array.from(new Set(allRows.map(r => r.game).filter(Boolean))).sort();
+    const sel = document.getElementById('gameFilterSelect');
+    const prevValue = selectedGame;
+    if(!games.length){
+      sel.innerHTML = '<option value="">— no data yet —</option>';
+      selectedGame = '';
+      return;
+    }
+    sel.innerHTML = games.map(g => `<option value="${g}">${g}</option>`).join('');
+    // keep the teacher's current choice if it's still valid; otherwise default to the first game seen
+    if(prevValue && games.includes(prevValue)){
+      selectedGame = prevValue;
+    } else {
+      selectedGame = games[0];
+    }
+    sel.value = selectedGame;
+    updateDashSub();
+  }
+  function updateDashSub(){
+    document.getElementById('dashSub').textContent = selectedGame
+      ? 'Viewing: ' + selectedGame + ' — live results from the class'
+      : 'Live results from the class';
+  }
+  document.getElementById('gameFilterSelect').addEventListener('change', (e) => {
+    selectedGame = e.target.value;
+    updateDashSub();
+    render();
+  });
 
   // ---------- Aggregation ----------
   function computeStudentStats(rows){
@@ -535,7 +649,7 @@
       students[name].rows.push(r);
       const ts = new Date(r.timestamp).getTime();
       if(!isNaN(ts)) students[name].timestamps.push(ts);
-      const skill = r.skill || 'other';
+      const skill = String(r.skill || 'other').trim().toLowerCase();
       if(!students[name].skills[skill]) students[name].skills[skill] = { total:0, correct:0, wrong:0, attemptsList:[] };
       const s = students[name].skills[skill];
       s.total++;
@@ -601,7 +715,7 @@
     if(!rows.length){ card.innerHTML = '<div class="empty-state">No data logged for this session yet.</div>'; return; }
     card.innerHTML = rows.map(r => {
       const tier = tierFor(r.pct);
-      const label = (skillMeta[r.key] && skillMeta[r.key].title) || r.key;
+      const label = (skillMeta[r.key] && skillMeta[r.key].title) || friendlySkillName(r.key);
       return `<div class="gap-row">
         <div class="gap-label">${label}</div>
         <div class="gap-track"><div class="gap-fill ${tier}" style="width:${r.pct.toFixed(0)}%"></div></div>
@@ -621,7 +735,7 @@
       return;
     }
     el.innerHTML = '<div class="review-grid">' + needsReview.map(r => {
-      const meta = skillMeta[r.key] || { title:r.key, badge:'', steps:[] };
+      const meta = skillMeta[r.key] || { title: friendlySkillName(r.key), badge:'', steps:[] };
       const tier = tierFor(r.pct);
       const workedHtml = meta.workedPrompt ? `<div class="review-worked">
         <div class="review-worked-label">📝 Worked example — use this to reteach</div>
@@ -631,7 +745,7 @@
       </div>` : '';
       return `<div class="review-card ${tier}">
         <div class="review-card-title">${meta.title}</div>
-        <div class="review-formula-badge">${meta.badge}</div>
+        ${meta.badge ? `<div class="review-formula-badge">${meta.badge}</div>` : ''}
         <ol class="review-steps">${meta.steps.map(s => `<li>${s}</li>`).join('')}</ol>
         ${workedHtml}
       </div>`;
@@ -684,7 +798,7 @@
         const hasRetry = skdata.attemptsList.some(a => a >= 2);
         const tier = hasWrong ? 'red' : (hasRetry ? 'amber' : 'green');
         const meta = skillMeta[sk];
-        const title = (meta && meta.title) || sk;
+        const title = (meta && meta.title) || friendlySkillName(sk);
         let workedHtml = '';
         if(tier !== 'green' && meta && meta.workedPrompt){
           const uid = 'chip-' + sk + '-' + s.name.replace(/[^a-zA-Z0-9]/g,'_');
@@ -740,14 +854,51 @@
 
   // ---------- Render: Needs support ----------
   function renderSupport(students){
-    const list = Object.keys(students).map(name => studentSummary(name, students[name])).filter(s => s.total > 0 && s.pct < 60);
-    list.sort((a,b) => a.pct - b.pct);
+    // Live pass: anyone currently under 60% gets flagged (persists in localStorage from here on).
+    Object.keys(students).forEach(name => {
+      const s = studentSummary(name, students[name]);
+      if(s.total > 0 && s.pct < 60) markFlagged(name);
+    });
+
+    const { entry } = getFlagEntry();
+    const visibleNames = entry.flagged.filter(name => !entry.dismissed.includes(name));
     const el = document.getElementById('supportCard');
-    if(!list.length){ el.innerHTML = '<div class="empty-state">No one flagged yet.</div>'; return; }
-    el.innerHTML = '<div class="flag-list">' + list.map(s => {
+    if(!visibleNames.length){ el.innerHTML = '<div class="empty-state">No one flagged yet.</div>'; return; }
+
+    // Show each flagged student's CURRENT stats (even if they've since improved) — the list itself
+    // doesn't shrink on its own; only "Mark as helped" removes someone.
+    const list = visibleNames.map(name => {
+      const data = students[name];
+      const s = data ? studentSummary(name, data) : null;
+      return { name, s };
+    });
+    list.sort((a,b) => {
+      const pa = a.s ? a.s.pct : -1, pb = b.s ? b.s.pct : -1;
+      return pa - pb;
+    });
+
+    el.innerHTML = '<div class="flag-list">' + list.map(({name, s}) => {
+      if(!s){
+        return `<div class="flag-item"><div class="fi-left"><span class="fi-name">${name}</span><span class="fi-detail">no data this session</span></div><button class="fi-help-btn" data-name="${name.replace(/"/g,'&quot;')}">✓ Mark as helped</button></div>`;
+      }
       const weakTitle = s.weakest ? ((skillMeta[s.weakest] && skillMeta[s.weakest].title) || s.weakest) : '—';
-      return `<div class="flag-item"><span class="fi-name">${s.name}</span><span class="fi-detail">${s.pct.toFixed(0)}% correct · weakest: ${weakTitle}</span></div>`;
+      const recoveredTag = s.pct >= 60 ? '<span class="fi-recovered">↑ improved</span>' : '';
+      return `<div class="flag-item">
+        <div class="fi-left">
+          <span class="fi-name">${name}</span>
+          <span class="fi-detail">${s.pct.toFixed(0)}% correct · weakest: ${weakTitle}</span>
+          ${recoveredTag}
+        </div>
+        <button class="fi-help-btn" data-name="${name.replace(/"/g,'&quot;')}">✓ Mark as helped</button>
+      </div>`;
     }).join('') + '</div>';
+
+    el.querySelectorAll('.fi-help-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        markDismissed(btn.dataset.name);
+        renderSupport(students);
+      });
+    });
   }
 
   // ---------- Render: Possibly rushing ----------
@@ -763,7 +914,7 @@
 
   // ---------- Render: Unassigned attempts ----------
   function renderUnassigned(rows){
-    const unassigned = rows.filter(r => !r.session || String(r.session).trim() === '');
+    const unassigned = rows.filter(r => (!r.session || String(r.session).trim() === '') && (!selectedGame || r.game === selectedGame));
     const el = document.getElementById('unassignedCard');
     if(!unassigned.length){ el.innerHTML = '<div class="empty-state">None.</div>'; return; }
     const students = computeStudentStats(unassigned);
@@ -792,7 +943,7 @@
         const attemptsLabel = r.attempts === 'Timed out' ? 'Timed out' : (r.attempts + ' attempt' + (r.attempts == 1 ? '' : 's'));
         const correctLabel = (r.correct === true || r.correct === 'TRUE' || r.correct === 'true') ? '✓' : '✗';
         return `<div class="manage-row">
-          <span>${r.round || ''} · ${(skillMeta[r.skill] && skillMeta[r.skill].title) || r.skill} · ${attemptsLabel} · ${correctLabel}</span>
+          <span>${r.round || ''} · ${(skillMeta[String(r.skill||'').trim().toLowerCase()] && skillMeta[String(r.skill||'').trim().toLowerCase()].title) || friendlySkillName(r.skill)} · ${attemptsLabel} · ${correctLabel}</span>
           <button class="manage-del-btn" data-rowid="${r.rowId}">Delete</button>
         </div>`;
       }).join('');
@@ -831,7 +982,9 @@
 
   // ---------- Main render ----------
   function render(){
-    const sessionRows = activeSession ? allRows.filter(r => String(r.session) === String(activeSession)) : [];
+    const sessionRows = activeSession
+      ? allRows.filter(r => String(r.session) === String(activeSession) && (!selectedGame || r.game === selectedGame))
+      : [];
     const students = computeStudentStats(sessionRows);
     const gapRows = renderGapChart(students);
     renderReview(gapRows);
@@ -866,6 +1019,7 @@
         body: JSON.stringify({ action: 'clearSession', session: activeSession })
       });
     }catch(err){ /* ignore */ }
+    clearFlagsForSession(activeSession);
     document.getElementById('clearModal').classList.remove('show');
     fetchRows();
   });
